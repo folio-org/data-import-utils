@@ -2,6 +2,7 @@ package org.folio.dataimport.testsupport.postgres;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.folio.dataimport.testsupport.vertx.VertxTestUtil.await;
 
 import io.vertx.core.Vertx;
 import org.folio.postgres.testing.PostgresTesterContainer;
@@ -51,6 +52,32 @@ class PostgresTestSupportIT {
     // assert
     assertThat(client).isNotNull();
     vertx.close();
+  }
+
+  @DisplayName("should clear every listed table of the tenant schema")
+  @Test
+  void shouldClearEveryListedTable() {
+    // arrange
+    PostgresTestSupport.start();
+    var vertx = Vertx.vertx();
+    var client = PostgresTestSupport.getClient(vertx);
+    var schema = PostgresClient.convertToPsqlStandard("diku");
+    await(client.execute("CREATE ROLE " + schema + " LOGIN PASSWORD 'diku'"));
+    await(client.execute("CREATE SCHEMA " + schema + " AUTHORIZATION " + schema));
+    var tenantClient = PostgresTestSupport.getClient(vertx, "diku");
+    await(tenantClient.execute("CREATE TABLE " + schema + ".first_table (id int)"));
+    await(tenantClient.execute("CREATE TABLE " + schema + ".second_table (id int)"));
+    await(tenantClient.execute("INSERT INTO " + schema + ".first_table VALUES (1)"));
+    await(tenantClient.execute("INSERT INTO " + schema + ".second_table VALUES (1)"));
+
+    // act
+    await(PostgresTestSupport.clearTables(vertx, "diku", "first_table", "second_table"));
+
+    // assert
+    var count = await(tenantClient.selectSingle(
+      "SELECT (SELECT count(*) FROM " + schema + ".first_table) + (SELECT count(*) FROM " + schema + ".second_table)"));
+    assertThat(count.getLong(0)).isZero();
+    await(vertx.close());
   }
 
   @DisplayName("should not throw when start is called a second time")

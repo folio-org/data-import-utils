@@ -10,6 +10,8 @@ import static org.folio.dataimport.testsupport.kafka.KafkaRecordPredicates.value
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -122,6 +124,41 @@ class KafkaTestEventCollectorIT {
         collector.awaitEvent("topic-timeout", predicate, timeout))
         .isInstanceOf(AssertionError.class)
         .hasMessageContaining("topic-timeout");
+    }
+  }
+
+  @DisplayName("should return every matching event once the expected count has arrived")
+  @Test
+  void shouldReturnMatchingEvents_whenExpectedCountArrived() {
+    // arrange
+    try (var producer = new KafkaTestProducer(kafka.getBootstrapServers());
+         var collector = new KafkaTestEventCollector(kafka.getBootstrapServers(), "group-count",
+           List.of("topic-count"))) {
+
+      // act
+      producer.send(new ProducerRecord<>("topic-count", "wanted", "first"));
+      producer.send("topic-count", "other", "skipped", null);
+      producer.send("topic-count", "wanted", "second", null);
+      var matches = collector.awaitEvents("topic-count", keyEquals("wanted"), 2, Duration.ofSeconds(30));
+
+      // assert
+      assertThat(matches).extracting(ConsumerRecord::value).containsExactly("first", "second");
+    }
+  }
+
+  @DisplayName("should throw when fewer events than expected arrive before the timeout")
+  @Test
+  void shouldThrow_whenFewerEventsThanExpectedArrive() {
+    // arrange
+    try (var collector = new KafkaTestEventCollector(kafka.getBootstrapServers(), "group-count-timeout",
+      List.of("topic-count-timeout"))) {
+      var timeout = Duration.ofMillis(300);
+      var predicate = keyEquals("missing-key");
+
+      // act & assert
+      assertThatThrownBy(() -> collector.awaitEvents("topic-count-timeout", predicate, 1, timeout))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("topic-count-timeout");
     }
   }
 
