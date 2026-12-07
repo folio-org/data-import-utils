@@ -87,6 +87,24 @@ public final class PostgresTestSupport {
   }
 
   /**
+   * Deletes all rows from the given tables in the named tenant's schema, one table after another
+   * in the given order, so that referencing tables can be listed before the referenced ones.
+   *
+   * @param vertx      the Vert.x instance
+   * @param tenantId   the tenant whose schema to clear
+   * @param tableNames the unqualified table names
+   * @return a {@link Future} that completes when every table is cleared, or fails on the first
+   *     delete that fails
+   */
+  public static Future<Void> clearTables(Vertx vertx, String tenantId, String... tableNames) {
+    var result = Future.<Void>succeededFuture();
+    for (var tableName : tableNames) {
+      result = result.compose(ignored -> clearTable(tableName, vertx, tenantId));
+    }
+    return result;
+  }
+
+  /**
    * Stops the shared PostgreSQL container and resets the bootstrap state so it can be started again.
    */
   public static synchronized void stop() {

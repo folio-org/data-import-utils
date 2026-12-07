@@ -109,6 +109,37 @@ public final class KafkaTestEventCollector implements AutoCloseable {
   }
 
   /**
+   * Blocks until at least {@code expectedCount} records matching {@code predicate} have been
+   * observed on {@code topic}, or throws once {@code timeout} elapses. Matches received before
+   * this call count towards {@code expectedCount}.
+   *
+   * @param topic         the topic to watch
+   * @param predicate     the filter a record has to satisfy
+   * @param expectedCount the minimum number of matching records to wait for
+   * @param timeout       the maximum time to wait
+   * @return every matching record observed so far, in arrival order per partition; may contain
+   *     more than {@code expectedCount} elements
+   * @throws AssertionError if fewer than {@code expectedCount} matches appear within {@code timeout}
+   */
+  public List<ConsumerRecord<String, String>> awaitEvents(String topic,
+                                                          Predicate<ConsumerRecord<String, String>> predicate,
+                                                          int expectedCount, Duration timeout) {
+    var deadline = Instant.now().plus(timeout);
+    while (true) {
+      var matches = received(topic).stream().filter(predicate).toList();
+      if (matches.size() >= expectedCount) {
+        return matches;
+      }
+      if (Instant.now().isAfter(deadline)) {
+        throw new AssertionError("Timed out after " + timeout + " waiting for " + expectedCount
+          + " events on topic '" + topic + "' matching the given predicate, but found " + matches.size()
+          + ". Records observed on that topic so far: " + received(topic));
+      }
+      sleep(INDEX_CHECK_INTERVAL);
+    }
+  }
+
+  /**
    * Asserts that no record matching {@code predicate} appears on {@code topic} within
    * {@code quietPeriod}. Unlike {@link #awaitEvent}, this always waits out the full quiet period
    * since absence can only be established once the window has fully elapsed.

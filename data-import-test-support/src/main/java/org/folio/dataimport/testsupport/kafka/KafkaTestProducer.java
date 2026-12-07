@@ -41,13 +41,24 @@ public final class KafkaTestProducer implements AutoCloseable {
       headers.forEach((name, headerValue) ->
         producerRecord.headers().add(new RecordHeader(name, headerValue.getBytes(StandardCharsets.UTF_8))));
     }
+    return send(producerRecord);
+  }
+
+  /**
+   * Sends a pre-built record, for callers that need control over its headers or partition, and
+   * blocks until the broker acknowledges it.
+   *
+   * @param producerRecord the record to send
+   * @return the resulting record metadata
+   */
+  public RecordMetadata send(ProducerRecord<String, String> producerRecord) {
     try {
       return producer.send(producerRecord).get();
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException("Interrupted while sending Kafka record", e);
     } catch (ExecutionException e) {
-      throw new IllegalStateException("Failed to send Kafka record to topic " + topic, e);
+      throw new IllegalStateException("Failed to send Kafka record to topic " + producerRecord.topic(), e);
     }
   }
 

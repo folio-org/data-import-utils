@@ -31,7 +31,7 @@ public abstract class BaseWireMockTest {
 
   @RegisterExtension
   protected static final WireMockExtension WIRE_MOCK = WireMockExtension.newInstance()
-    .options(wireMockConfig().notifier(new Slf4jNotifier(true)))
+    .options(wireMockConfig().dynamicPort().notifier(new Slf4jNotifier(true)))
     .build();
 
   /**
